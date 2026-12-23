@@ -23,6 +23,8 @@ On Linux you also need `secret-tool` (Debian/Ubuntu: `sudo apt install libsecret
 
 Run the same command again. It installs the latest version from npm, keeps your apps, modes and settings and asks nothing.
 
+`--clients` is the complete list of apps, together with those named in `--mode`. Any other app loses what the installer added: the MCP registration, the skill and the permission rules. The installer prints each app it removed, and says if something is left. `--mode` without `--clients` keeps the other apps.
+
 Installs from before the npm package (a git clone in `~/.itfin-mcp`) are replaced on the first update.
 
 If the update changed anything, it stops the ITFin servers that are still running the old version. Then start a new session (in Claude Code, `/mcp` → reconnect itfin also works) and restart Claude Desktop (Cmd+Q, then open it).
@@ -59,7 +61,7 @@ npx itfin-mcp@latest install --browser brave --work-start 09:00
 
 | Flag | Default | Sets |
 |---|---|---|
-| `--clients claude,codex,desktop` | asked | Apps to install for |
+| `--clients claude,codex,desktop` | asked | The complete list of apps; others are [removed](#update) |
 | `--mode claude=cli,codex=mcp` | `mcp` | Mode per app: `mcp` or `cli` |
 | `--no-permissions` / `--permissions` | `--permissions` | Whether CLI mode allows read-only `itfin` commands without asking |
 | `--company acme` | asked | Workspace `https://acme.itfin.io` |
@@ -67,7 +69,7 @@ npx itfin-mcp@latest install --browser brave --work-start 09:00
 | `--browser` | `chrome` | `chrome`, `edge`, `brave`, `arc`, `chromium` or a path to the browser |
 | `--work-start` | `10:00` | When relogin reminders fire |
 | `--timezone` | system | IANA timezone, e.g. `Europe/Kyiv` |
-| `--dir` | `~/.itfin-mcp` | Install folder |
+| `--dir` | `~/.itfin-mcp` | Install folder; a backslash in the path is refused |
 
 ## Unattended login
 

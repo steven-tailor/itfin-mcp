@@ -27,36 +27,47 @@ interface ConfigFile {
   timezone?: string;
 }
 
-function readConfigFile(file: string): ConfigFile {
+/** `problem` says why the file gave no settings. It matters only if the workspace address has to come from the file. */
+function readConfigFile(file: string): { saved: ConfigFile; problem?: string } {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
-  } catch {
-    return {};
+  } catch (err) {
+    const { code, message } = err as NodeJS.ErrnoException;
+    return { saved: {}, problem: code === "ENOENT" ? undefined : `Cannot read ${file}: ${message}` };
   }
+  let data: unknown;
   try {
-    return JSON.parse(text) as ConfigFile;
+    data = JSON.parse(text);
   } catch {
-    throw new Error(`${file} is not valid JSON. Run npx itfin-mcp@latest install to rewrite it.`);
+    throw new Error(`${file} is not valid JSON. Fix or delete the file, then run npx itfin-mcp@latest install.`);
   }
+  if (typeof data !== "object" || data === null) return { saved: {}, problem: `${file} holds no settings. Fix or delete the file, then run npx itfin-mcp@latest install.` };
+  return { saved: data as ConfigFile };
 }
 
 /** Settings come from the config file; ITFIN_* env vars override single values. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, file = env.ITFIN_CONFIG?.trim() || DEFAULT_CONFIG_FILE): Config {
-  const saved = readConfigFile(file);
-  const value = (name: string, fromFile?: string) => env[name]?.trim() || fromFile?.trim() || undefined;
-  const workspaceUrl = value("ITFIN_URL", saved.url)?.replace(/\/+$/, "");
-  if (!workspaceUrl) throw new Error("No ITFin workspace configured. Run npx itfin-mcp@latest install, or set ITFIN_URL, e.g. https://acme.itfin.io");
-  const workStart = value("ITFIN_WORK_START", saved.workStart) ?? "10:00";
+  const { saved, problem } = readConfigFile(file);
+  const value = (name: string, key: keyof ConfigFile) => {
+    const fromEnv = env[name]?.trim();
+    if (fromEnv) return fromEnv;
+    const fromFile: unknown = saved[key];
+    if (fromFile != null && typeof fromFile !== "string") throw new Error(`"${key}" in ${file} must be a string. Fix or delete the file, then run npx itfin-mcp@latest install.`);
+    return fromFile?.trim() || undefined;
+  };
+  const workspaceUrl = value("ITFIN_URL", "url")?.replace(/\/+$/, "");
+  if (!workspaceUrl) throw new Error(problem ?? "No ITFin workspace configured. Run npx itfin-mcp@latest install, or set ITFIN_URL, e.g. https://acme.itfin.io");
+  const workStart = value("ITFIN_WORK_START", "workStart") ?? "10:00";
   if (!/^\d{1,2}:\d{2}$/.test(workStart)) throw new Error("ITFIN_WORK_START must be HH:mm, e.g. 10:00");
   const googleEmail = env.ITFIN_GOOGLE_EMAIL?.trim();
   const googlePassword = env.ITFIN_GOOGLE_PASSWORD || undefined;
   if (googlePassword && !googleEmail) throw new Error("ITFIN_GOOGLE_PASSWORD needs ITFIN_GOOGLE_EMAIL too.");
   return {
     workspaceUrl,
-    browser: value("ITFIN_BROWSER", saved.browser) ?? "chrome",
+    browser: value("ITFIN_BROWSER", "browser") ?? "chrome",
     workStart,
-    timezone: value("ITFIN_TIMEZONE", saved.timezone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezone: value("ITFIN_TIMEZONE", "timezone") ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     google: googleEmail ? { email: googleEmail, password: googlePassword } : undefined,
   };
 }

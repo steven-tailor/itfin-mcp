@@ -8,6 +8,8 @@ import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 
 export interface CliDeps {
   client: Client;
+  /** Why the config could not be loaded. Then only help works. */
+  configError?: string;
   out(text: string): void;
   err(text: string): void;
   /** Starts the login window in a background process and returns at once. */
@@ -153,7 +155,7 @@ export function skillMarkdown(tools: Tool[], instructions: string): string {
   ].join("\n");
 }
 
-function errorJson(code: string, message: string): string {
+export function errorJson(code: string, message: string): string {
   return JSON.stringify({ error: { code, message } });
 }
 
@@ -183,6 +185,10 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
   if (rest.includes("--help") || rest.includes("-h")) {
     deps.out(commandHelp(tool));
     return 0;
+  }
+  if (deps.configError !== undefined) {
+    deps.err(errorJson("CONFIG", deps.configError));
+    return 1;
   }
 
   let args: Record<string, unknown>;
