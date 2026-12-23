@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { runCli } from "./cli.js";
+import { errorJson, runCli } from "./cli.js";
 import { systemClock } from "./clock.js";
-import { DEFAULT_CONFIG_FILE, loadConfig } from "./config.js";
+import { type Config, DEFAULT_CONFIG_FILE, loadConfig } from "./config.js";
 import { createReminderScheduler } from "./reminders.js";
 import { createItfinServer } from "./server.js";
 import { createTokenStore } from "./tokenStore.js";
@@ -21,7 +21,16 @@ if (process.argv[2] === "install") {
   process.exit(result.status ?? 1);
 }
 
-const config = loadConfig();
+let config: Config;
+let configError: string | undefined;
+try {
+  config = loadConfig();
+} catch (err) {
+  if (process.argv[2] !== "cli") throw err;
+  // CLI help lists the server's tools, so build the server anyway; runCli refuses to call them.
+  configError = (err as Error).message;
+  config = { workspaceUrl: "", browser: "", workStart: "", timezone: "" };
+}
 const reminders = createReminderScheduler();
 const server = createItfinServer({
   config,
@@ -37,8 +46,12 @@ if (process.argv[2] !== "cli") {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
   const argv = process.argv.slice(3);
-  if (argv[0] === "__login-wait") await waitForLogin(client);
-  else process.exitCode = await runCli(argv, { client, out: (t) => console.log(t), err: (t) => console.error(t), startLogin: startLoginWaiter });
+  if (argv[0] !== "__login-wait") {
+    process.exitCode = await runCli(argv, { client, configError, out: (t) => console.log(t), err: (t) => console.error(t), startLogin: startLoginWaiter });
+  } else if (configError !== undefined) {
+    console.error(errorJson("CONFIG", configError));
+    process.exitCode = 1;
+  } else await waitForLogin(client);
 }
 
 /** Marks a running background login, so a second `itfin login` doesn't open another window. */

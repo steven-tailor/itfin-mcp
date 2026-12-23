@@ -10,10 +10,13 @@ The CLI is an MCP client of the same server, run in the same process over an in-
 - Both modes in the same app: rejected. The agent would get two ways to do the same thing and could file an entry or a request twice.
 - Two independent installers: rejected. Most of the installer (Node checks, the npm install, migrating old installs, stopping stale servers, asking for the company) is shared and would drift.
 - A separate operations layer that MCP and the CLI both call: rejected for now. It means refactoring `server.ts` for no gain while the CLI does nothing the MCP tools don't.
+- `--clients` only adds or changes apps: rejected. The list is complete, so leaving an app out is how to remove ITFin from it.
 
 ## Consequences
 
 - Settings move from per-app env in the MCP registrations to one file, `~/.itfin-mcp/config.json`, which both modes read. It also stores each app's mode and everything the installer added (skill, permission rules), so switching modes removes exactly what the old one installed. Env still overrides the file.
+- `--clients`, together with the apps in `--mode`, is the complete list of apps. The installer removes what it added for any other app of the previous install. `--mode` alone, or no flags, keeps every app.
+- Only an app's own program removes its MCP registration (Claude Desktop, which has none, is edited by the installer). If `claude` or `codex` is gone, the installer cleans up the files it wrote and says that the registration may be left.
 - CLI mode installs a skill named `itfin`. It holds only what MCP mode gives the agent through the server instructions and tool descriptions, never reporting habits (see [0001](0001-mcp-is-a-thin-itfin-client.md)), so reporting skills work on top of either mode.
 - Read-only commands and `auth-status` are allowed without prompting (Claude Code settings, Codex rules). `login` and every write still need the user's approval. Commands file one request each; there is no batch command for reopen or leave requests.
 - `itfin login` starts a background waiter and returns at once, because shell tools time out long before a person finishes signing in.

@@ -1,6 +1,6 @@
 {
   "name": "itfin-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "ITFin for AI agents, as a local MCP server or a CLI: projects, time entries, leave and reopen requests",
   "keywords": [
     "mcp",

@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,7 +8,17 @@ import { makeJwt, sec, startHarness, type Harness } from "./harness.js";
 import { me, trackingRoute, workspace } from "./fixtures.js";
 
 let h: Harness;
-afterEach(async () => h?.close());
+const tempDirs: string[] = [];
+afterEach(async () => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  await h?.close();
+});
+
+function tempDir() {
+  const dir = mkdtempSync(join(tmpdir(), "itfin-config-"));
+  tempDirs.push(dir);
+  return dir;
+}
 
 const TODAY = "2026-09-24";
 
@@ -26,11 +36,16 @@ async function loggedIn() {
 }
 
 async function cli(...argv: string[]) {
+  return cliWith(undefined, ...argv);
+}
+
+async function cliWith(configError: string | undefined, ...argv: string[]) {
   const out: string[] = [];
   const err: string[] = [];
   let logins = 0;
   const code = await runCli(argv, {
     client: h.client,
+    configError,
     out: (t) => out.push(t),
     err: (t) => err.push(t),
     startLogin: async () => {
@@ -110,11 +125,31 @@ describe("CLI mode", () => {
     expect(readOnly).not.toContain("create-entry");
     expect(readOnly).not.toContain("request-leave");
   });
+
+  const BROKEN = "/home/me/.itfin-mcp/config.json is not valid JSON.";
+
+  it("prints a CONFIG error instead of running a command when the config is broken", async () => {
+    await loggedIn();
+    for (const argv of [["get-entries", "--from", TODAY, "--to", TODAY], ["get-entries", "--form", TODAY], ["login"]]) {
+      const res = await cliWith(BROKEN, ...argv);
+      expect(res).toMatchObject({ code: 1, out: "", logins: 0 });
+      expect(JSON.parse(res.err)).toEqual({ error: { code: "CONFIG", message: BROKEN } });
+    }
+    expect(h.itfin.requests).toHaveLength(0);
+  });
+
+  it("keeps help and unknown-command errors when the config is broken", async () => {
+    await loggedIn();
+    for (const argv of [[], ["help"], ["--help"], ["-h"], ["get-entries", "--help"], ["get-entries", "-h"]]) {
+      expect(await cliWith(BROKEN, ...argv)).toMatchObject({ code: 0, err: "" });
+    }
+    expect(JSON.parse((await cliWith(BROKEN, "get-entires")).err).error.code).toBe("USAGE");
+  });
 });
 
 describe("loadConfig", () => {
   function configFile(content: object) {
-    const file = join(mkdtempSync(join(tmpdir(), "itfin-config-")), "config.json");
+    const file = join(tempDir(), "config.json");
     writeFileSync(file, JSON.stringify(content));
     return file;
   }
@@ -134,5 +169,26 @@ describe("loadConfig", () => {
     expect(loadConfig({ ITFIN_CONFIG: file }).workspaceUrl).toBe("https://acme.itfin.io");
     expect(loadConfig({ ITFIN_URL: "https://beta.itfin.io" }, join(tmpdir(), "missing", "config.json")).workspaceUrl).toBe("https://beta.itfin.io");
     expect(() => loadConfig({}, join(tmpdir(), "missing", "config.json"))).toThrow(/No ITFin workspace/);
+  });
+
+  it.each([null, { url: 5 }])("explains a config file that contains %j, until it is fixed", (content) => {
+    const file = configFile(content as object);
+    expect(() => loadConfig({}, file)).toThrow(file);
+    writeFileSync(file, JSON.stringify({ url: "https://acme.itfin.io" }));
+    expect(loadConfig({}, file).workspaceUrl).toBe("https://acme.itfin.io");
+  });
+
+  it("names an unreadable config file and the cause", () => {
+    // A folder in place of the file cannot be read, even by root.
+    const dir = tempDir();
+    expect(() => loadConfig({}, dir)).toThrow(dir);
+    expect(() => loadConfig({}, dir)).toThrow(/EISDIR|directory/i);
+  });
+
+  it("does not need the file's address when ITFIN_URL is set", () => {
+    const env = { ITFIN_URL: "https://beta.itfin.io" };
+    for (const file of [tempDir(), configFile({ url: 5 })]) {
+      expect(loadConfig(env, file).workspaceUrl).toBe("https://beta.itfin.io");
+    }
   });
 });
