@@ -59,7 +59,7 @@ switch (command) {
   case "write-config": {
     const [file, url, browser, workStart, timezone, permissions, ...apps] = args;
     const { json } = readJson(file);
-    const settings = Object.fromEntries(Object.entries({ url, browser, workStart, timezone }).filter(([, v]) => v));
+    const settings = Object.fromEntries(Object.entries({ url, browser, workStart, timezone, microsoftEmail: json.microsoftEmail }).filter(([, v]) => v));
     writeJson(file, { ...settings, apps: Object.fromEntries(apps.map((a) => a.split("="))), allowReadOnlyCommands: permissions !== "no", added: json.added ?? {} });
     break;
   }

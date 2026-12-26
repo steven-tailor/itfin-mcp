@@ -47,7 +47,7 @@ CLI mode installs:
 ## Log in (once a week)
 
 1. Say **"log in to ITFin"**.
-2. Pick your Google account in the window that opens.
+2. Pick your Google or Microsoft account in the window that opens.
 
 ITFin tokens last 7 days and can't be extended. A desktop notification reminds you at the start of your working day before yours expires.
 
@@ -73,7 +73,11 @@ npx itfin-mcp@latest install --browser brave --work-start 09:00
 
 ## Unattended login
 
-By default you sign in to Google yourself in the login window. On a container or an always-on machine, set these in the environment of the process that runs `itfin-mcp`, and the window signs in by itself:
+By default you sign in yourself in the login window.
+
+### Google
+
+On a container or an always-on machine, set these in the environment of the process that runs `itfin-mcp`, and the window signs in by itself:
 
 | Variable | Does |
 |---|---|
@@ -81,6 +85,16 @@ By default you sign in to Google yourself in the login window. On a container or
 | `ITFIN_GOOGLE_PASSWORD` | Typed only if Google asks for a password. Optional if the browser profile is already signed in to Google |
 
 The password is read from the environment only and is never saved. A Google password grants more than ITFin access, so prefer a signed-in profile with only the email set. With 2-step verification, a person finishes the sign-in. See [ADR 0006](docs/adr/0006-optional-automatic-google-sign-in.md).
+
+### Microsoft
+
+Add your account to `~/.itfin-mcp/config.json` (updates keep it), or set `ITFIN_MICROSOFT_EMAIL`:
+
+```json
+"microsoftEmail": "me@acme.com"
+```
+
+The window then clicks "Continue with Microsoft", picks this account or types it, and answers "Yes" to "Stay signed in?". While the login window's own browser profile is still signed in to Microsoft, you do nothing. If Microsoft asks for a password, a passkey or 2-step verification, a person finishes the sign-in.
 
 ## Tools
 

@@ -14,6 +14,8 @@ export interface Config {
   timezone: string;
   /** Opt-in automatic Google sign-in. Only from env vars: the password is never written to the config file. */
   google?: GoogleCredentials;
+  /** Opt-in automatic Microsoft sign-in with this account. */
+  microsoftEmail?: string;
 }
 
 /** Where the installer keeps the settings, unless ITFIN_CONFIG points elsewhere. */
@@ -25,6 +27,7 @@ interface ConfigFile {
   browser?: string;
   workStart?: string;
   timezone?: string;
+  microsoftEmail?: string;
 }
 
 /** `problem` says why the file gave no settings. It matters only if the workspace address has to come from the file. */
@@ -63,11 +66,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, file = env.ITFI
   const googleEmail = env.ITFIN_GOOGLE_EMAIL?.trim();
   const googlePassword = env.ITFIN_GOOGLE_PASSWORD || undefined;
   if (googlePassword && !googleEmail) throw new Error("ITFIN_GOOGLE_PASSWORD needs ITFIN_GOOGLE_EMAIL too.");
+  const microsoftEmail = value("ITFIN_MICROSOFT_EMAIL", "microsoftEmail");
+  if (googleEmail && microsoftEmail) throw new Error("Set up automatic sign-in for Google or Microsoft, not both.");
   return {
     workspaceUrl,
     browser: value("ITFIN_BROWSER", "browser") ?? "chrome",
     workStart,
     timezone: value("ITFIN_TIMEZONE", "timezone") ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     google: googleEmail ? { email: googleEmail, password: googlePassword } : undefined,
+    microsoftEmail,
   };
 }

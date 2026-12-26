@@ -6,7 +6,7 @@ export interface GoogleCredentials {
   password?: string;
 }
 
-interface Point {
+export interface Point {
   x: number;
   y: number;
 }
@@ -19,7 +19,7 @@ export interface Probe {
   hasEmailInput: boolean;
 }
 
-export type Action = { step: string; click: Point } | { step: string; type: { selector: string; text: string } };
+export type Action = { step: string; click: Point } | { step: string; type: { selector: string; text: string; submitButton?: string } };
 
 const EMAIL_INPUT = 'input#identifierId, input[name="identifier"], input[type="email"]';
 const PASSWORD_INPUT = 'input[name="Passwd"], input[type="password"]';
@@ -74,10 +74,15 @@ async function perform(page: CdpPage, action: Action): Promise<void> {
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { ...base, type });
     return;
   }
-  const { selector, text } = action.type;
+  const { selector, text, submitButton } = action.type;
   const found = await evaluate<boolean>(page, `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.focus(); el.select?.(); return true; })()`);
   if (!found) return;
   await page.send("Input.insertText", { text });
+  if (submitButton) {
+    // Key events do not reach a window that is not visible, e.g. behind a locked screen.
+    await evaluate(page, `document.querySelector(${JSON.stringify(submitButton)})?.click()`);
+    return;
+  }
   for (const type of ["keyDown", "keyUp"]) {
     await page.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined });
   }
@@ -96,17 +101,34 @@ interface Target {
  * and password only if Google asks for them. It never reads, logs or stores credentials beyond
  * typing them into the page; the caller decides where they come from.
  */
-export async function driveGoogleSignIn(opts: { port: number; workspaceUrl: string; creds: GoogleCredentials; signal: AbortSignal }): Promise<void> {
+export function driveGoogleSignIn(opts: { port: number; workspaceUrl: string; creds: GoogleCredentials; signal: AbortSignal }): Promise<void> {
+  return driveSignIn<Probe>({
+    port: opts.port,
+    signal: opts.signal,
+    host: "accounts.google.com",
+    probeExpression: probeExpression(opts.creds.email),
+    decide: (pageUrl, probe, windowOpen) => decide(pageUrl, probe, opts.creds, opts.workspaceUrl, windowOpen),
+  });
+}
+
+/** Polls the pages of the login browser and performs the steps `decide` picks. `host` is the provider's sign-in site. */
+export async function driveSignIn<P>(opts: {
+  port: number;
+  signal: AbortSignal;
+  host: string;
+  probeExpression: string;
+  decide: (pageUrl: string, probe: P, providerWindowOpen: boolean) => Action | undefined;
+}): Promise<void> {
   const lastAttempt = new Map<string, number>();
   while (!opts.signal.aborted) {
     try {
       const targets = ((await (await fetch(`http://127.0.0.1:${opts.port}/json/list`)).json()) as Target[]).filter((t) => t.type === "page" && t.url.startsWith("http"));
-      const googleWindowOpen = targets.some((t) => new URL(t.url).hostname === "accounts.google.com");
+      const providerWindowOpen = targets.some((t) => new URL(t.url).hostname === opts.host);
       for (const target of targets) {
         const page = await connectCdp(target.webSocketDebuggerUrl);
         try {
-          const probe = await evaluate<Probe>(page, probeExpression(opts.creds.email));
-          const action = decide(target.url, probe, opts.creds, opts.workspaceUrl, googleWindowOpen);
+          const probe = await evaluate<P>(page, opts.probeExpression);
+          const action = opts.decide(target.url, probe, providerWindowOpen);
           const key = `${target.id}:${action?.step}`;
           if (!action || Date.now() - (lastAttempt.get(key) ?? 0) < RETRY_MS) continue;
           lastAttempt.set(key, Date.now());

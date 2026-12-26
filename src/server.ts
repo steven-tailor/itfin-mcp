@@ -191,7 +191,7 @@ export function createItfinServer(deps: ServerDeps): McpServer {
   const itfin = new ItfinClient(config.workspaceUrl, validToken, deps.retryDelayMs ?? 500, markRejected);
   const reminders = deps.reminders ?? createReminderScheduler();
   const startLogin =
-    deps.startLogin ?? ((maxWaitMs: number) => startBrowserLogin({ workspaceUrl: config.workspaceUrl, browser: config.browser, maxWaitMs, google: config.google }));
+    deps.startLogin ?? ((maxWaitMs: number) => startBrowserLogin({ workspaceUrl: config.workspaceUrl, browser: config.browser, maxWaitMs, google: config.google, microsoftEmail: config.microsoftEmail }));
   let loginInProgress: Promise<LoginResult> | undefined;
 
   interface LoginResult {
@@ -714,7 +714,7 @@ export function createItfinServer(deps: ServerDeps): McpServer {
     {
       title: "Log in to ITFin",
       description:
-        "Opens a browser window on the ITFin workspace so the user can sign in with Google, then stores the new ITFin token (valid 7 days) and schedules a relogin reminder. Call it only when the user asks to log in. Waits up to 3 minutes; if the user is slower, it keeps waiting in the background and shows a notification on success. " +
+        "Opens a browser window on the ITFin workspace so the user can sign in with Google or Microsoft, then stores the new ITFin token (valid 7 days) and schedules a relogin reminder. Call it only when the user asks to log in. Waits up to 3 minutes; if the user is slower, it keeps waiting in the background and shows a notification on success. " +
         "This sign-in window is the only browser the agent may open on its own; don't use a browser for any other ITFin work unless the user asks for it.",
       annotations: { readOnlyHint: false, openWorldHint: true },
     },
