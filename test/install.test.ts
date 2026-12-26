@@ -161,3 +161,16 @@ describe.concurrent("AC3: install folders with special characters", { timeout: 3
     if (dirName) expect(existsSync(join(box.home, dirName))).toBe(false);
   });
 });
+
+describe.concurrent("automatic Microsoft sign-in", { timeout: 30_000 }, () => {
+  it("keeps the account on an update", async () => {
+    const box = sandbox();
+    const first = await box.install(CODEX_CLI);
+    expect(first.code, first.output).toBe(0);
+    const config = JSON.parse(readFileSync(box.paths.config, "utf8"));
+    box.write(box.paths.config, JSON.stringify({ ...config, microsoftEmail: "me@acme.com" }));
+    const update = await box.install([]);
+    expect(update.code, update.output).toBe(0);
+    expect(JSON.parse(readFileSync(box.paths.config, "utf8"))).toEqual({ ...config, microsoftEmail: "me@acme.com" });
+  });
+});

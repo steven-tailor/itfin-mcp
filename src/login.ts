@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { connectCdp, type CdpPage } from "./cdp.js";
 import { driveGoogleSignIn, type GoogleCredentials } from "./googleSignIn.js";
+import { driveMicrosoftSignIn } from "./microsoftSignIn.js";
 
 const MAC_BROWSERS: Record<string, string> = {
   chrome: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -49,10 +50,10 @@ export interface LoginSession {
 /**
  * Opens the workspace in a Chromium-based browser with a dedicated profile and watches, over the
  * DevTools protocol, for the ITFin token cookie that ITFin sets after the user signs in.
- * The user signs in themselves, unless `google` is set: then the Google sign-in steps are driven
- * automatically (see googleSignIn.ts). The token still comes only from a real Google login.
+ * The user signs in themselves, unless `google` or `microsoftEmail` is set: then the sign-in steps are
+ * driven automatically (see googleSignIn.ts, microsoftSignIn.ts). The token still comes only from a real login.
  */
-export async function startBrowserLogin(opts: { workspaceUrl: string; browser: string; profileDir?: string; maxWaitMs: number; google?: GoogleCredentials }): Promise<LoginSession> {
+export async function startBrowserLogin(opts: { workspaceUrl: string; browser: string; profileDir?: string; maxWaitMs: number; google?: GoogleCredentials; microsoftEmail?: string }): Promise<LoginSession> {
   const executable = resolveBrowser(opts.browser);
   if (!existsSync(executable)) throw new Error(`Browser not found: ${executable}. Set ITFIN_BROWSER to ${IS_MAC ? "chrome, edge, brave, arc, chromium" : "chrome, edge, brave, chromium"} or a path.`);
 
@@ -69,6 +70,7 @@ export async function startBrowserLogin(opts: { workspaceUrl: string; browser: s
     const page = await connectToPage(port, opts.maxWaitMs);
     const autoSignIn = new AbortController();
     if (opts.google) void driveGoogleSignIn({ port, workspaceUrl: opts.workspaceUrl, creds: opts.google, signal: autoSignIn.signal });
+    if (opts.microsoftEmail) void driveMicrosoftSignIn({ port, workspaceUrl: opts.workspaceUrl, email: opts.microsoftEmail, signal: autoSignIn.signal });
     try {
       await page.send("Network.enable");
       // Drop a token left in the profile so the user really signs in and ITFin issues a fresh one.
